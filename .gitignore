@@ -17,3 +17,13 @@ __pycache__/
 __pycache__/*
 
 cache.json
+
+.DS_Store
+pypotrace/build/
+pypotrace/dist/
+pypotrace/*.egg-info/
+pypotrace/potrace.egg-info/
+pypotrace/**/*.so
+pypotrace/**/*.c
+pypotrace/**/*.cpp
+pypotrace/**/*.pyc
