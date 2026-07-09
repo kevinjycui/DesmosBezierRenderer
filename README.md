@@ -6,25 +6,33 @@ A simple image/video to Desmos graph converter run locally. Rotoscopes images us
 
 ## Setup
 #### This guide won't work out of the box on Windows. The easiest way to do this on Windows is to [install WSL](https://learn.microsoft.com/en-us/windows/wsl/install) to run all the commands below. You can find it produces under the `\\wsl$\Ubuntu-20.04\home` path on your PC.
-Install dependencies
+Install system dependencies
 ```sh
+# Ubuntu / Debian
 sudo apt update
 sudo apt install git python3-dev python3-pip build-essential libagg-dev libpotrace-dev pkg-config
+
+# macOS with Homebrew, including Apple Silicon
+brew install libagg potrace pkg-config
 ```
 
 Clone repository
 ```sh
 git clone https://github.com/kevinjycui/DesmosBezierRenderer.git
 cd DesmosBezierRenderer
+git submodule update --init --recursive
 ```
 
 Install requirements
 ```sh
 python -m venv env
 . env/bin/activate
-pip install wheel
+pip install --upgrade pip wheel
 pip install -r requirements.txt
 ```
+`requirements.txt` installs the bundled `./pypotrace` source tree instead of
+the old PyPI `pypotrace` package. This keeps the `libagg` include path and
+macOS architecture flags compatible with Homebrew on Apple Silicon.
 Replace the images in the `frames` directory with your own and name each image `frame%d.png` where `%d` represents the frame-number starting from 1. To render just a single image, add a single image named `frame1.png` in the directory. The renderer will work best with 360p to 480p resolution images (you may have to lower the resolution further with more complex frames).
 ```sh
 rm -r frames

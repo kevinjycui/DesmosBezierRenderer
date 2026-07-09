@@ -1,0 +1,3 @@
+[submodule "pypotrace"]
+	path = pypotrace
+	url = https://github.com/panjoel812/pypotrace.git
