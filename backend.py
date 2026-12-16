@@ -6,6 +6,7 @@ from flask import render_template
 
 from PIL import Image
 import numpy as np
+import math
 import potrace
 import cv2
 
@@ -59,9 +60,9 @@ def help():
     print('\t--format <extension>\tSpecify format when downloading frames: "svg" or "png" (default is "png")')
 
 
-def get_contours(filename, nudge = .33):
-    image = cv2.imread(filename)
+def get_contours(image, nudge = .33):
 
+    # converts image to grayscale
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
 
     if BILATERAL_FILTER:
@@ -89,10 +90,69 @@ def get_trace(data):
     path = bmp.trace(2, potrace.TURNPOLICY_MINORITY, 1.0, 1, .5)
     return path
 
+def RGBint2string(r, g, b):
+    r_string = f"{(math.floor(r)):02x}"
+    g_string = f"{(math.floor(g)):02x}"
+    b_string = f"{(math.floor(b)):02x}"
+    return r_string+g_string+b_string
 
-def get_latex(filename):
+# returns the average RGB color for a segment
+def avg_color(start, segment, h, w, image_rgb, first=True):
+    x0, y0 = start
+    r0, g0, b0 = image_rgb[
+        max(0, min(h-1, math.floor(h-1-y0))), 
+        max(0, min(w-1, math.floor(x0)))]
+    
+    if segment.is_corner:
+        x1, y1 = segment.c
+        r1, g1, b1 = image_rgb[
+                max(0, min(h-1, math.floor(h-1-y1))), 
+                max(0, min(w-1, math.floor(x1)))]
+        
+        x2, y2 = segment.end_point
+        r2, g2, b2 = image_rgb[
+                max(0, min(h-1, math.floor(h-1-y2))), 
+                max(0, min(w-1, math.floor(x2)))]
+
+        if first:
+            r_avg = (int(r0)+int(r1))/2
+            g_avg = (int(g0)+int(g1))/2
+            b_avg = (int(b0)+int(b1))/2
+        else:
+            r_avg = (int(r1)+int(r2))/2
+            g_avg = (int(g1)+int(g2))/2
+            b_avg = (int(b1)+int(b2))/2
+    else:
+        x1, y1 = segment.c1
+        r1, g1, b1 = image_rgb[
+                max(0, min(h-1, math.floor(h-1-y1))), 
+                max(0, min(w-1, math.floor(x1)))]
+        
+        x2, y2 = segment.c2
+        r2, g2, b2 = image_rgb[
+                max(0, min(h-1, math.floor(h-1-y2))), 
+                max(0, min(w-1, math.floor(x2)))]
+        
+        x3, y3 = segment.end_point
+        r3, g3, b3 = image_rgb[
+                max(0, min(h-1, math.floor(h-1-y3))), 
+                max(0, min(w-1, math.floor(x3)))]
+
+        r_avg = (int(r0)+int(r1)+int(r2)+int(r3))/4
+        g_avg = (int(g0)+int(g1)+int(g2)+int(g3))/4
+        b_avg = (int(b0)+int(b1)+int(b2)+int(b3))/4
+
+    assert(r_avg < 256 and g_avg < 256 and b_avg < 256)
+
+    return "#" + RGBint2string(r_avg, g_avg, b_avg)
+
+def get_latex(image):
     latex = []
-    path = get_trace(get_contours(filename))
+    colors = []
+    path = get_trace(get_contours(image))
+
+    image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+    h, w = image_rgb.shape[:2]
 
     for curve in path.curves:
         segments = curve.segments
@@ -102,8 +162,12 @@ def get_latex(filename):
             if segment.is_corner:
                 x1, y1 = segment.c
                 x2, y2 = segment.end_point
+                
                 latex.append('((1-t)%f+t%f,(1-t)%f+t%f)' % (x0, x1, y0, y1))
+                colors.append(avg_color(start, segment, h, w, image_rgb, True))
+
                 latex.append('((1-t)%f+t%f,(1-t)%f+t%f)' % (x1, x2, y1, y2))
+                colors.append(avg_color(start, segment, h, w, image_rgb, False))
             else:
                 x1, y1 = segment.c1
                 x2, y2 = segment.c2
@@ -111,16 +175,23 @@ def get_latex(filename):
                 latex.append('((1-t)((1-t)((1-t)%f+t%f)+t((1-t)%f+t%f))+t((1-t)((1-t)%f+t%f)+t((1-t)%f+t%f)),\
                 (1-t)((1-t)((1-t)%f+t%f)+t((1-t)%f+t%f))+t((1-t)((1-t)%f+t%f)+t((1-t)%f+t%f)))' % \
                 (x0, x1, x1, x2, x1, x2, x2, x3, y0, y1, y1, y2, y1, y2, y2, y3))
+                colors.append(avg_color(start, segment, h, w, image_rgb))
+
             start = segment.end_point
-    return latex
+    return latex, colors
 
 
 def get_expressions(frame):
     exprid = 0
     exprs = []
-    for expr in get_latex(FRAME_DIR + '/frame%d.%s' % (frame+1, FILE_EXT)):
+    filename = FRAME_DIR + '/frame%d.%s' % (frame+1, FILE_EXT)
+    image = cv2.imread(filename)
+
+    output = get_latex(image)
+    for expr in output[0]:
         exprid += 1
-        exprs.append({'id': 'expr-' + str(exprid), 'latex': expr, 'color': COLOUR, 'secret': True})
+        # print((output[1])[exprid-1] + "\n")
+        exprs.append({'id': 'expr-' + str(exprid), 'latex': expr, 'color': (output[1])[exprid-1], 'secret': True})
     return exprs
 
 
